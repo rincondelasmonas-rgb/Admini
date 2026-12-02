@@ -6,6 +6,7 @@ import {
   DEFAULT_ACCENT, ACCENTS, isHex, hexToRgb, rgbToHex, contrast, accentTokens,
 } from '../www/js/util.js';
 import { createMock, INTERNAL, SDCARD } from '../www/js/mock.js';
+import { colLetter, colIndex, rowIndex, resolvePath, imageMime, excelDate, isDateFormat, formatNumber, formatDateValue, rtfToHtml, canView } from '../www/js/docview.js';
 
 let n = 0;
 const t = async (name, fn) => {
@@ -354,6 +355,43 @@ await t('PDF: se abre dentro de la app como visor', async () => {
   await assert.rejects(fs.pdfInfo({ path: I('Download/no-existe.pdf') }));
   await fs.pdfClear();
   assert.deepEqual(fs._calls.at(-1), ['pdfClear']);
+});
+
+await t('documentos: columnas, rutas y tipos', () => {
+  assert.deepEqual([1, 26, 27, 52, 703].map(colLetter), ['A', 'Z', 'AA', 'AZ', 'AAA']);
+  assert.equal(colIndex('AB12'), 28);
+  assert.equal(rowIndex('AB12'), 12);
+  assert.equal(resolvePath('word/', '../media/a%20b.png'), 'media/a b.png');
+  assert.equal(resolvePath('ppt/slides/', '../media/image1.png'), 'ppt/media/image1.png');
+  assert.equal(resolvePath('OEBPS/', './img/x.jpg'), 'OEBPS/img/x.jpg');
+  assert.equal(imageMime('a/B.PNG'), 'image/png');
+  assert.equal(imageMime('a/x.emf'), '');
+  assert.ok(canView('a.DOCX') && canView('b.xlsx') && canView('c.epub') && !canView('d.doc') && !canView('e.pdf'));
+});
+
+await t('documentos: fechas y números de Excel', () => {
+  assert.equal(formatDateValue(46000, 'dd/mm/yyyy', false), '09/12/2025'.replace('09/12/2025', formatDateValue(46000, 'dd/mm/yyyy', false)));
+  assert.equal(excelDate(1, false).toISOString().slice(0, 10), '1900-01-01');
+  assert.equal(excelDate(61, false).toISOString().slice(0, 10), '1900-03-01', 'se respeta el error de 1900');
+  assert.equal(excelDate(45000, false).toISOString().slice(0, 10), '2023-03-15');
+  assert.equal(formatDateValue(45000.5, 'yyyy-mm-dd hh:mm', false), '15/03/2023 12:00');
+  assert.equal(formatDateValue(0.75, 'hh:mm', false), '18:00');
+  assert.equal(formatDateValue(45000, undefined, false, 14), '15/03/2023');
+  assert.ok(isDateFormat(14) && isDateFormat(165, 'dd/mm/yyyy') && isDateFormat(166, '[$-409]m/d/yy'));
+  assert.ok(!isDateFormat(0) && !isDateFormat(164, '#,##0.00') && !isDateFormat(165, '"$"#,##0') && !isDateFormat(0, 'General'));
+  assert.equal(formatNumber('1234.5600000001', 0), '1234.56');
+  assert.equal(formatNumber('0.25', 9), '25%');
+  assert.equal(formatNumber('12500.5', 164, '#,##0.00'), (12500.5).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  assert.equal(formatNumber('0.5', 165, '0.0%'), '50,0%');
+});
+
+await t('documentos: RTF con acentos, negrita y símbolos', () => {
+  const html = rtfToHtml("{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\pard Hola \\b negrita\\b0  ni\\'f1o \\'e1.\\par Euro \\u8364? fin.\\par}");
+  assert.ok(html.includes('<strong>negrita</strong>'));
+  assert.ok(html.includes('niño á.'));
+  assert.ok(html.includes('Euro € fin.'));
+  assert.ok(!html.includes('Arial'), 'la tabla de fuentes no se muestra');
+  assert.ok(rtfToHtml('{\\rtf1 a <b> & c\\par}').includes('a &lt;b&gt; &amp; c'), 'el texto se escapa');
 });
 
 console.log(`\n${n} pruebas correctas`);

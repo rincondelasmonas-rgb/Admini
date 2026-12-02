@@ -9,6 +9,7 @@ import { Files, isNative, plugin, fileUrl, initProgress, newOpId, watch, isCance
 import { icon, hydrateIcons } from './icons.js';
 import { layers, confirmDialog, infoDialog, choiceDialog, promptDialog, detailsDialog, sheet, progressDialog, snack, toast, hideSnack } from './ui-kit.js';
 import { initViewer, openViewer, closeViewer, viewerEntry, viewerReplace, openEditor } from './viewer.js';
+import { canView } from './docview.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 
@@ -957,8 +958,8 @@ function openEntry(e, list) {
   if (!e) return undefined;
   const k = kind(e);
   if (e.dir) return openFolder(e.path);
-  if (k === 'image' || k === 'video' || k === 'audio' || k === 'pdf') {
-    const group = (list || [e]).filter((x) => kind(x) === k);
+  if (k === 'image' || k === 'video' || k === 'audio' || k === 'pdf' || (k === 'doc' && canView(e.name))) {
+    const group = (list || [e]).filter((x) => kind(x) === k && (k !== 'doc' || canView(x.name)));
     return openViewer(group, Math.max(0, group.findIndex((x) => x.path === e.path)));
   }
   if (isEditable(e)) return guarded(() => editText(e));

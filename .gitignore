@@ -5,3 +5,4 @@ dist/
 *.keystore
 .DS_Store
 www/fonts/
+www/vendor/

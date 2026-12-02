@@ -614,6 +614,12 @@ body.fab-on .snack, body.bar-on .snack { bottom: calc(var(--sab) + 84px); }
 .pdf-page .pdf-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a979e; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .pdf-page.err .pdf-n { color: var(--pv-danger); }
 .pv-loading { color: var(--pv-muted); text-align: center; padding: var(--space-8) var(--space-4); }
+/* visor de documentos: marco aislado (papel blanco) y pestañas para las hojas de Excel */
+.pv-body.doc { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; overflow: hidden; }
+.doc-frame { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.doc-tabs { display: flex; gap: var(--space-1); overflow-x: auto; flex: none; padding: var(--space-1) var(--space-2); background: var(--pv-bar); border-bottom: var(--border-width) solid var(--pv-border); -webkit-overflow-scrolling: touch; }
+.doc-tab { flex: none; height: 34px; padding: 0 var(--space-3); border: var(--border-width) solid var(--pv-border); border-radius: var(--radius-md); background: transparent; color: var(--pv-muted); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.doc-tab[aria-selected='true'] { background: var(--pv-primary); border-color: var(--pv-primary); color: var(--pv-on-primary); }
 .pv-audio { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); padding: var(--space-6); width: 100%; }
 .pv-audio .pv-fileicon { width: 120px; height: 120px; }
 .pv-audio audio { width: 100%; max-width: 420px; }

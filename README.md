@@ -9,7 +9,7 @@ Administrador de archivos completo para Android (Capacitor 6). Todo es local: si
 - **Papelera por volumen** con "Deshacer", restaurar, vaciar y conservación configurable (7 / 30 / 90 días o siempre).
 - **Categorías** (imágenes, videos, audio, documentos, comprimidos, APK), **recientes**, **archivos grandes**, **búsqueda** sin distinguir acentos ni mayúsculas.
 - **Limpieza**: detector de duplicados (tamaño → huella SHA-1) y selección de copias sobrantes.
-- **Visor** de imágenes (zoom), video y audio con flechas, **PDF dentro de la app** (páginas en vertical, toca una página para acercar), **editor de texto**, "Abrir con…" (para Word, Excel y demás), compartir y abrir/instalar APK.
+- **Visor** de imágenes (zoom), video y audio con flechas, **PDF dentro de la app** (páginas en vertical, toca una página para acercar), **lector de documentos** de solo lectura (Word .docx, Excel .xlsx con sus hojas, PowerPoint .pptx, OpenDocument, RTF y EPUB, todo sin internet y en un marco aislado), **editor de texto**, "Abrir con…" (para .doc, .xls, .ppt antiguos y demás), compartir y abrir/instalar APK.
 - Lista o cuadrícula, orden por nombre/fecha/tamaño/tipo, archivos ocultos, favoritos, selección múltiple con pulsación larga.
 - **Ajustes que funcionan**: tema (automático/claro/oscuro), **color de la app** (8 colores o uno propio), tamaño de texto, filas compactas o cómodas, miniaturas, orden y dirección por defecto, carpetas primero, ocultos, pantalla de inicio, cuántos recientes ver, papelera (usar, días, vaciar) y restablecer.
 - Portada con **Recientes** arriba en tarjetas deslizables; carpetas con filas compactas.
@@ -62,3 +62,8 @@ npm run serve     # interfaz en el navegador con datos de ejemplo (?noaccess=1 p
 - ZIP con contraseña y RAR/7z no se extraen (solo ZIP).
 - La reproducción de video/audio depende del WebView; si falla, ofrece "Abrir con otra app".
 - Android restringe `Android/data` y `Android/obb` en versiones recientes aunque se conceda el permiso.
+
+
+### Lector de documentos
+
+`www/js/docview.js` convierte el archivo a HTML sencillo dentro del teléfono usando JSZip (se copia a `www/vendor` con `npm install`, o a mano con `npm run vendor`). El contenido se muestra en un `iframe` con `sandbox=""`: un documento nunca puede ejecutar scripts. Límites: 40 MB, 3000 filas y 120 columnas por hoja, 12 MB de texto en un EPUB. Los formatos antiguos (.doc, .xls, .ppt) y los protegidos con contraseña ofrecen "Abrir con…".

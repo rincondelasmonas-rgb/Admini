@@ -1,8 +1,9 @@
-// Visor de imágenes, video, audio y PDF (con flechas para pasar al siguiente) y editor de texto.
+// Visor de imágenes, video, audio, PDF y documentos (Word, Excel, PowerPoint, OpenDocument, RTF, EPUB) y editor de texto.
 import { icon } from './icons.js';
 import { esc, kind, KIND_LABEL, formatSize, formatDate } from './util.js';
 import { fileUrl, Files } from './api.js';
 import { layers, confirmDialog } from './ui-kit.js';
+import { canView, renderDocument, frameDoc, MAX_DOC_BYTES } from './docview.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -106,6 +107,63 @@ async function showPdf(e, tok, body) {
   wrap.querySelectorAll('.pdf-page').forEach((p) => pv.io.observe(p));
 }
 
+// ---------------------------------------------------------------- documentos (solo lectura)
+// El contenido se convierte a HTML y se muestra en un marco con sandbox="" (sin scripts ni acceso a la app).
+function docFrame(html) {
+  const f = document.createElement('iframe');
+  f.className = 'doc-frame';
+  f.setAttribute('sandbox', '');
+  f.setAttribute('title', 'Documento');
+  f.srcdoc = frameDoc(html);
+  return f;
+}
+
+async function showDoc(e, tok, body) {
+  body.classList.add('doc');
+  body.innerHTML = '<div class="pv-loading">Abriendo documento…</div>';
+  const fail = (msg) => {
+    if (tok !== pv.tok) return;
+    body.classList.remove('doc');
+    body.innerHTML = card(e, msg);
+  };
+  if (e.size > MAX_DOC_BYTES) return fail('Es muy grande para verlo aquí: ábrelo con otra app.');
+  let doc;
+  try {
+    const res = await fetch(fileUrl(e.path));
+    if (!res.ok) throw new Error('No se pudo leer el archivo.');
+    doc = await renderDocument(e.name, await res.arrayBuffer());
+  } catch (err) {
+    return fail((err && err.message) || 'No se pudo mostrar este documento aquí.');
+  }
+  if (tok !== pv.tok) return undefined;
+  body.innerHTML = '';
+  const sections = doc.sections;
+  const show = (i) => {
+    body.querySelector('.doc-frame')?.remove();
+    body.appendChild(docFrame(sections[i].html));
+    body.querySelectorAll('.doc-tab').forEach((t, k) => t.setAttribute('aria-selected', String(k === i)));
+  };
+  if (doc.kind === 'sheets' && sections.length > 1) {
+    const tabs = document.createElement('div');
+    tabs.className = 'doc-tabs';
+    tabs.setAttribute('role', 'tablist');
+    sections.forEach((sec, i) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'doc-tab';
+      b.setAttribute('role', 'tab');
+      b.textContent = sec.name;
+      b.addEventListener('click', () => show(i));
+      tabs.appendChild(b);
+    });
+    body.appendChild(tabs);
+  }
+  show(0);
+  const extra = doc.kind === 'sheets' ? `${sections.length} ${sections.length === 1 ? 'hoja' : 'hojas'}` : '';
+  $('#pvInfo').textContent = `${formatSize(e.size)} · ${extra ? `${extra} · ` : ''}solo lectura · ${formatDate(e.mtime)}`;
+  return undefined;
+}
+
 function togglePdfZoom(body, pageEl) {
   const wrap = body.querySelector('.pdf-pages');
   if (!wrap) return;
@@ -133,7 +191,7 @@ function show() {
   const e = pv.list[pv.idx];
   if (!e) return closeViewer();
   const body = $('#pvBody');
-  body.classList.remove('zoom', 'pdf');
+  body.classList.remove('zoom', 'pdf', 'doc');
   pv.zoomed = false;
   stopPdf();
   body.querySelectorAll('video,audio').forEach((m) => {
@@ -146,8 +204,9 @@ function show() {
   $('#pvInfo').textContent = `${formatSize(e.size)} · ${KIND_LABEL[kind(e)]} · ${formatDate(e.mtime)}${pv.list.length > 1 ? ` · ${pv.idx + 1} de ${pv.list.length}` : ''}`;
   const k = kind(e);
   // en un PDF las flechas tapan el texto: se cambia de archivo desde la lista
-  $('#pvPrev').classList.toggle('hidden', pv.list.length < 2 || k === 'pdf');
-  $('#pvNext').classList.toggle('hidden', pv.list.length < 2 || k === 'pdf');
+  const noArrows = k === 'pdf' || k === 'doc';
+  $('#pvPrev').classList.toggle('hidden', pv.list.length < 2 || noArrows);
+  $('#pvNext').classList.toggle('hidden', pv.list.length < 2 || noArrows);
   const fail = () => {
     if (tok === pv.tok) body.innerHTML = card(e, 'No se pudo mostrar este archivo aquí.');
   };
@@ -177,6 +236,9 @@ function show() {
     return;
   } else if (k === 'pdf') {
     showPdf(e, tok, body);
+    return;
+  } else if (k === 'doc' && canView(e.name)) {
+    showDoc(e, tok, body);
     return;
   } else {
     body.innerHTML = card(e);
@@ -249,7 +311,7 @@ export function closeViewer() {
     m.load();
   });
   body.innerHTML = '';
-  body.classList.remove('zoom', 'pdf');
+  body.classList.remove('zoom', 'pdf', 'doc');
   $('#viewer').classList.add('hidden');
 }
 
