@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   baseName, parentPath, joinPath, isUnder, breadcrumbs, displayPath, splitName, extOf, uniqueName, validateName, formatSize, percent,
   trashLabel, daysLeft, norm, kind, guessMime, sortEntries, extraCopies, isZip, isEditable, MAX_NAME, DAY_MS,
+  DEFAULT_ACCENT, ACCENTS, isHex, hexToRgb, rgbToHex, contrast, accentTokens,
 } from '../www/js/util.js';
 import { createMock, INTERNAL, SDCARD } from '../www/js/mock.js';
 
@@ -312,6 +313,47 @@ await t('cancelar una operación', async () => {
   await fs.cancel({ opId: 'x1' });
   await assert.rejects(fs.copy({ items: [I('Download/Proyecto.zip')], dest: I('Documents'), opId: 'x1' }), (e) => e.code === 'CANCELLED');
   assert.ok(!fs._nodes.has(I('Documents/Proyecto.zip')), 'no se copió nada');
+});
+
+await t('color de la app: validación y conversión', () => {
+  assert.ok(isHex('#006E93') && isHex('#abcdef'));
+  assert.ok(!isHex('006e93') && !isHex('#fff') && !isHex('#gggggg') && !isHex(null));
+  assert.deepEqual(hexToRgb('#006e93'), [0, 110, 147]);
+  assert.equal(rgbToHex([0, 110, 147]), '#006e93');
+  assert.ok(ACCENTS.every(([h]) => isHex(h)), 'todos los colores de la lista son válidos');
+});
+
+await t('color de la app: siempre legible en claro y oscuro', () => {
+  const white = [255, 255, 255];
+  const dark = [22, 33, 39];
+  // el color de fábrica no cambia en claro
+  assert.equal(accentTokens(DEFAULT_ACCENT, false).primary, DEFAULT_ACCENT);
+  const probes = [...ACCENTS.map(([h]) => h), '#ffff00', '#ffffff', '#000000', '#00ff00', '#ff00ff'];
+  for (const hex of probes) {
+    const l = accentTokens(hex, false);
+    const d = accentTokens(hex, true);
+    assert.ok(contrast(hexToRgb(l.primary), white) >= 4.5, `${hex} en claro`);
+    assert.ok(contrast(hexToRgb(d.primary), dark) >= 4.5, `${hex} en oscuro`);
+    // el texto sobre el color también se lee
+    assert.ok(contrast(hexToRgb(l.onPrimary), hexToRgb(l.primary)) >= 4.5, `${hex}: texto sobre botón (claro)`);
+    assert.ok(contrast(hexToRgb(d.onPrimary), hexToRgb(d.primary)) >= 4.5, `${hex}: texto sobre botón (oscuro)`);
+    assert.equal(l.rgb.split(', ').length, 3);
+  }
+  assert.equal(accentTokens('basura', false).primary, DEFAULT_ACCENT, 'un valor inválido usa el color de fábrica');
+});
+
+await t('PDF: se abre dentro de la app como visor', async () => {
+  assert.equal(kind({ name: 'Factura.PDF' }), 'pdf');
+  const fs = createMock();
+  const f = I('Download/Factura noviembre.pdf');
+  const info = await fs.pdfInfo({ path: f });
+  assert.equal(info.pages, info.sizes.length);
+  assert.ok(info.sizes.every(([w, h]) => w > 0 && h > 0));
+  const pg = await fs.pdfPage({ path: f, page: 1, width: 1080 });
+  assert.ok(pg.url.startsWith('data:image/svg+xml'));
+  await assert.rejects(fs.pdfInfo({ path: I('Download/no-existe.pdf') }));
+  await fs.pdfClear();
+  assert.deepEqual(fs._calls.at(-1), ['pdfClear']);
 });
 
 console.log(`\n${n} pruebas correctas`);

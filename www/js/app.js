@@ -2,6 +2,7 @@
 import {
   esc, norm, plural, baseName, parentPath, joinPath, volumeOf, breadcrumbs, displayPath, uniqueName, validateName, formatSize, formatDate,
   formatDateTime, percent, trashLabel, kind, KIND_LABEL, isZip, isEditable, extOf, sortEntries, extraCopies, DAY_MS,
+  DEFAULT_ACCENT, ACCENTS, isHex, accentTokens,
 } from './util.js';
 import * as db from './db.js';
 import { Files, isNative, plugin, fileUrl, initProgress, newOpId, watch, isCancel } from './api.js';
@@ -34,7 +35,7 @@ const GRID_ROUTES = new Set(['folder', 'cat', 'recent', 'large', 'search']);
 // ---------------------------------------------------------------- ajustes y favoritos
 const DEFAULTS = {
   showHidden: false, foldersFirst: true, view: 'list', sortKey: 'name', sortDir: 'asc', useTrash: true, trashDays: 30,
-  theme: 'auto', textSize: 100, density: 'compact', thumbs: true, startIn: 'home', recentCount: 8, advanced: false,
+  theme: 'auto', textSize: 100, density: 'compact', thumbs: true, startIn: 'home', recentCount: 8, advanced: false, accent: DEFAULT_ACCENT,
 };
 const OPTIONS = {
   theme: ['auto', 'light', 'dark'], textSize: [90, 100, 115, 130], density: ['compact', 'cozy'], startIn: ['home', 'storage'],
@@ -43,6 +44,23 @@ const OPTIONS = {
 
 // aplica tema, tamaño de texto y densidad al documento
 const effectiveDark = () => S.settings.theme === 'dark' || (S.settings.theme === 'auto' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+const ACCENT_VARS = ['--color-primary', '--color-on-primary', '--primary-rgb', '--cat-folder', '--snack-action', '--pv-primary', '--pv-on-primary'];
+function applyAccent(root, accent, dark) {
+  if (!isHex(accent) || accent.toLowerCase() === DEFAULT_ACCENT) {
+    ACCENT_VARS.forEach((v) => root.style.removeProperty(v));
+    return;
+  }
+  const t = accentTokens(accent, dark); // botones, barra inferior, iconos y carpetas
+  const sn = accentTokens(accent, !dark); // acción de los avisos (la barra del aviso es del tema contrario)
+  const pv = accentTokens(accent, true); // el visor siempre es oscuro
+  root.style.setProperty('--color-primary', t.primary);
+  root.style.setProperty('--color-on-primary', t.onPrimary);
+  root.style.setProperty('--primary-rgb', t.rgb);
+  root.style.setProperty('--cat-folder', t.rgb);
+  root.style.setProperty('--snack-action', sn.primary);
+  root.style.setProperty('--pv-primary', pv.primary);
+  root.style.setProperty('--pv-on-primary', pv.onPrimary);
+}
 function applyAppearance() {
   const st = S.settings;
   const root = document.documentElement;
@@ -51,7 +69,8 @@ function applyAppearance() {
   root.style.fontSize = `${st.textSize}%`;
   document.body.classList.toggle('dense', st.density === 'compact');
   document.body.classList.toggle('adv', !!st.advanced);
-  const dark = st.theme === 'dark' || (st.theme === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = effectiveDark();
+  applyAccent(root, st.accent, dark);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
   const m = document.createElement('meta');
   m.name = 'theme-color';
@@ -64,6 +83,7 @@ function loadSettings() {
     const raw = JSON.parse(localStorage.getItem('archivos.settings') || '{}');
     const out = { ...DEFAULTS, ...raw };
     for (const k of Object.keys(OPTIONS)) if (!OPTIONS[k].includes(out[k])) out[k] = DEFAULTS[k];
+    out.accent = isHex(out.accent) ? out.accent.toLowerCase() : DEFAULT_ACCENT;
     for (const k of ['showHidden', 'foldersFirst', 'useTrash', 'thumbs', 'advanced']) if (typeof out[k] !== 'boolean') out[k] = DEFAULTS[k];
     return out;
   } catch (e) {
@@ -764,6 +784,14 @@ function gateHtml() {
 const sw = (key, on, label, sub) => `<button type="button" class="set-row" data-set="${key}" role="switch" aria-checked="${on}"><span class="set-meta"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"><i></i></span></button>`;
 const seg = (key, cur, opts) => `<div class="seg" role="radiogroup">${opts.map(([v, l]) => `<button type="button" role="radio" class="seg-btn" data-set="${key}" data-val="${v}" aria-checked="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;
 
+function accentRow(cur) {
+  const c = String(cur).toLowerCase();
+  const preset = ACCENTS.some(([h]) => h === c);
+  const sw = ACCENTS.map(([h, n]) => `<button type="button" role="radio" class="swatch" data-accent="${h}" style="--sw:${h}" aria-label="${esc(n)}" title="${esc(n)}" aria-checked="${h === c}"></button>`).join('');
+  const custom = `<label class="swatch custom${preset ? '' : ' on'}" style="--sw:${esc(c)}" title="Elegir otro color"><input type="color" id="accentPick" value="${esc(c)}" aria-label="Elegir otro color"><span class="swatch-ic">${icon('plus')}</span></label>`;
+  return `<div class="set-row static"><span class="set-meta"><b>Color de la app</b><small>Elige uno o crea el tuyo; se ajusta solo para que se lea bien en claro y oscuro</small></span><div class="swatches" role="radiogroup" aria-label="Color de la app">${sw}${custom}</div></div>`;
+}
+
 function settingsHtml() {
   const s = S.settings;
   const ti = S.trashInfo;
@@ -783,6 +811,7 @@ function settingsHtml() {
     <h2 class="section-title">Apariencia</h2>
     <section class="card">
       <div class="set-row static"><span class="set-meta"><b>Tema</b><small>Automático sigue al del teléfono</small></span>${seg('theme', s.theme, [['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Oscuro']])}</div>
+      ${accentRow(s.accent)}
       <div class="set-row static"><span class="set-meta"><b>Tamaño del texto</b></span>${seg('textSize', s.textSize, [[90, 'Pequeño'], [100, 'Normal'], [115, 'Grande'], [130, 'Muy grande']])}</div>
       <div class="set-row static"><span class="set-meta"><b>Filas de la lista</b><small>Compacta muestra más archivos sin espacio de sobra</small></span>${seg('density', s.density, [['compact', 'Compacta'], ['cozy', 'Cómoda']])}</div>
       ${sw('thumbs', s.thumbs, 'Miniaturas de imágenes', 'Si lo apagas se ve solo el icono (más ligero)')}
@@ -928,7 +957,7 @@ function openEntry(e, list) {
   if (!e) return undefined;
   const k = kind(e);
   if (e.dir) return openFolder(e.path);
-  if (k === 'image' || k === 'video' || k === 'audio') {
+  if (k === 'image' || k === 'video' || k === 'audio' || k === 'pdf') {
     const group = (list || [e]).filter((x) => kind(x) === k);
     return openViewer(group, Math.max(0, group.findIndex((x) => x.path === e.path)));
   }
@@ -1337,7 +1366,7 @@ function setSetting(key, value) {
   } else if (key === 'recentCount') {
     renderAll();
     if (value > 0) Files.recent({ limit: value }).then((r) => { S.homeRecent = r.entries; }).catch(() => {});
-  } else if (key === 'theme' || key === 'textSize' || key === 'density') {
+  } else if (key === 'theme' || key === 'textSize' || key === 'density' || key === 'accent') {
     applyAppearance();
     renderAll();
   } else renderAll();
@@ -1559,6 +1588,8 @@ function wire() {
     if (quick) return openFolder(quick.dataset.quick);
     const tool = t.closest('[data-tool]');
     if (tool) return void go({ name: tool.dataset.tool });
+    const ac = t.closest('[data-accent]');
+    if (ac) return setSetting('accent', ac.dataset.accent);
     const set = t.closest('[data-set]');
     if (set) {
       const key = set.dataset.set;
@@ -1693,7 +1724,7 @@ function handleTopAction(a) {
       toast('Papelera vacía');
     });
     case 'resetsettings': return void guarded(async () => {
-      const ok = await confirmDialog({ title: '¿Restablecer ajustes?', message: 'Tema, texto, orden, papelera y demás vuelven a los valores originales. Tus archivos y favoritos no se tocan.', confirmText: 'Restablecer', danger: true });
+      const ok = await confirmDialog({ title: '¿Restablecer ajustes?', message: 'Tema, color, texto, orden, papelera y demás vuelven a los valores originales. Tus archivos y favoritos no se tocan.', confirmText: 'Restablecer', danger: true });
       if (!ok) return;
       S.settings = { ...DEFAULTS };
       persist('archivos.settings', S.settings);
@@ -1731,8 +1762,32 @@ async function startApp() {
   if (S.settings.startIn === 'storage' && S.volumes[0]) await go({ name: 'folder', path: S.volumes[0].path }, { push: true });
 }
 
+function wireAccentPicker() {
+  const view = $('#view');
+  // el color propio se aplica mientras se arrastra (sin redibujar, para no cerrar el selector) y se guarda al soltar
+  view.addEventListener('input', (e) => {
+    const inp = e.target.closest && e.target.closest('#accentPick');
+    if (!inp || !isHex(inp.value)) return;
+    S.settings.accent = inp.value.toLowerCase();
+    applyAppearance();
+    const lab = inp.closest('.swatch');
+    lab.style.setProperty('--sw', S.settings.accent);
+    lab.classList.add('on');
+    view.querySelectorAll('.swatch[data-accent]').forEach((b) => b.setAttribute('aria-checked', 'false'));
+  });
+  view.addEventListener('change', (e) => {
+    const inp = e.target.closest && e.target.closest('#accentPick');
+    if (!inp || !isHex(inp.value)) return;
+    setSetting('accent', inp.value.toLowerCase());
+  });
+  // con el tema automático, si el teléfono cambia de claro a oscuro, el color se reajusta
+  const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq && mq.addEventListener) mq.addEventListener('change', () => { if (S.settings.theme === 'auto') applyAppearance(); });
+}
+
 async function boot() {
   applyAppearance();
+  wireAccentPicker();
   hydrateIcons();
   wire();
   initViewer((act, e) => {

@@ -7,11 +7,15 @@ import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.pdf.PdfRenderer;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
 import android.provider.MediaStore;
 import android.provider.Settings;
@@ -612,6 +616,118 @@ public class FilesPlugin extends Plugin {
             }
             o.put("text", new String(data, StandardCharsets.UTF_8));
             c.resolve(o);
+        });
+    }
+
+    // ------------------------------------------------------------------ visor de PDF (PdfRenderer de Android)
+
+    private final Object pdfLock = new Object();
+
+    private File pdfDir() {
+        File d = new File(getContext().getCacheDir(), "pdfview");
+        d.mkdirs();
+        return d;
+    }
+
+    /** Número de páginas y tamaño de cada una (para reservar su espacio antes de dibujarlas). */
+    @PluginMethod
+    public void pdfInfo(PluginCall call) {
+        async(call, c -> {
+            File f = new File(need(c, "path"));
+            if (!f.isFile()) throw new IOException("El archivo ya no existe.");
+            synchronized (pdfLock) {
+                try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+                     PdfRenderer r = new PdfRenderer(fd)) {
+                    int n = r.getPageCount();
+                    JSArray sizes = new JSArray();
+                    int w = 595;
+                    int h = 842;
+                    for (int i = 0; i < n; i++) {
+                        // con PDF muy largos solo se miden las primeras 300 páginas; el resto usa el último tamaño
+                        if (i < 300) {
+                            PdfRenderer.Page p = r.openPage(i);
+                            try {
+                                w = Math.max(1, p.getWidth());
+                                h = Math.max(1, p.getHeight());
+                            } finally {
+                                p.close();
+                            }
+                        }
+                        JSONArray s = new JSONArray();
+                        s.put(w);
+                        s.put(h);
+                        sizes.put(s);
+                    }
+                    JSObject o = new JSObject();
+                    o.put("pages", n);
+                    o.put("sizes", sizes);
+                    c.resolve(o);
+                } catch (SecurityException e) {
+                    throw new IOException("Este PDF está protegido con contraseña: ábrelo con otra app.");
+                } catch (IOException e) {
+                    throw new IOException("No se pudo leer el PDF (puede estar dañado).");
+                }
+            }
+        });
+    }
+
+    /** Dibuja una página (0 = primera) como JPEG en la caché de la app y devuelve su ruta. */
+    @PluginMethod
+    public void pdfPage(PluginCall call) {
+        async(call, c -> {
+            File f = new File(need(c, "path"));
+            int page = c.getData().optInt("page", 0);
+            int width = Math.max(200, Math.min(2400, c.getData().optInt("width", 1080)));
+            if (!f.isFile()) throw new IOException("El archivo ya no existe.");
+            String key = Integer.toHexString((f.getAbsolutePath() + "|" + f.lastModified() + "|" + f.length()).hashCode());
+            File out = new File(pdfDir(), key + "_" + page + "_" + width + ".jpg");
+            if (!out.isFile() || out.length() == 0) {
+                synchronized (pdfLock) {
+                    try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
+                         PdfRenderer r = new PdfRenderer(fd)) {
+                        if (page < 0 || page >= r.getPageCount()) throw new IOException("Esa página no existe.");
+                        PdfRenderer.Page p = r.openPage(page);
+                        try {
+                            float ratio = (float) p.getHeight() / Math.max(1, p.getWidth());
+                            int w = width;
+                            int h = Math.max(1, Math.round(w * ratio));
+                            if (h > 4800) { // páginas muy largas: se limita el alto para no agotar la memoria
+                                h = 4800;
+                                w = Math.max(1, Math.round(h / ratio));
+                            }
+                            Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                            try {
+                                bmp.eraseColor(Color.WHITE);
+                                p.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                                File tmp = new File(out.getPath() + ".tmp");
+                                try (FileOutputStream fo = new FileOutputStream(tmp)) {
+                                    bmp.compress(Bitmap.CompressFormat.JPEG, 88, fo);
+                                }
+                                if (!tmp.renameTo(out)) throw new IOException("No se pudo guardar la página.");
+                            } finally {
+                                bmp.recycle();
+                            }
+                        } finally {
+                            p.close();
+                        }
+                    } catch (SecurityException e) {
+                        throw new IOException("Este PDF está protegido con contraseña: ábrelo con otra app.");
+                    }
+                }
+            }
+            JSObject o = new JSObject();
+            o.put("path", out.getAbsolutePath());
+            c.resolve(o);
+        });
+    }
+
+    /** Borra las páginas dibujadas (se llama al cerrar el visor). */
+    @PluginMethod
+    public void pdfClear(PluginCall call) {
+        async(call, c -> {
+            File[] list = pdfDir().listFiles();
+            if (list != null) for (File x : list) x.delete();
+            c.resolve();
         });
     }
 

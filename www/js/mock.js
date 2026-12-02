@@ -195,6 +195,23 @@ export function createMock({ granted = true, seed = true } = {}) {
       if (n.text == null) return { size: n.size, mtime: n.mtime, binary: true };
       return { size: n.size, mtime: n.mtime, text: n.text };
     },
+    // PDF simulado: 3 páginas con su número (en el celular las dibuja el plugin nativo)
+    async pdfInfo({ path }) {
+      const n = nodes.get(path);
+      if (!n || n.dir) fail('El archivo ya no existe.');
+      if (/protegido/i.test(path)) fail('Este PDF está protegido con contraseña: ábrelo con otra app.');
+      return { pages: 3, sizes: [[595, 842], [595, 842], [842, 595]] };
+    },
+    async pdfPage({ path, page }) {
+      const n = nodes.get(path);
+      if (!n || n.dir) fail('El archivo ya no existe.');
+      const [w, h] = page === 2 ? [842, 595] : [595, 842];
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#fff"/><text x="50%" y="50%" text-anchor="middle" font-size="48" fill="#334">Página ${page + 1}</text></svg>`;
+      return { path: `/mock/pdf/${page}`, url: `data:image/svg+xml,${encodeURIComponent(svg)}` };
+    },
+    async pdfClear() {
+      calls.push(['pdfClear']);
+    },
     async writeText({ path, text }) {
       const n = nodes.get(path);
       if (!n) fail('El archivo ya no existe.');

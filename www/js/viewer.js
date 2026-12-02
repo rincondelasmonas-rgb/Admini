@@ -1,7 +1,7 @@
-// Visor de imágenes, video y audio (con flechas para pasar al siguiente) y editor de texto.
+// Visor de imágenes, video, audio y PDF (con flechas para pasar al siguiente) y editor de texto.
 import { icon } from './icons.js';
 import { esc, kind, KIND_LABEL, formatSize, formatDate } from './util.js';
-import { fileUrl } from './api.js';
+import { fileUrl, Files } from './api.js';
 import { layers, confirmDialog } from './ui-kit.js';
 
 const $ = (s) => document.querySelector(s);
@@ -13,7 +13,113 @@ const VIEW_ACTIONS = [
   { id: 'delete', label: 'Eliminar', icon: 'trash', danger: true },
 ];
 
-const pv = { layer: null, list: [], idx: 0, tok: 0, onAction: null };
+const pv = { layer: null, list: [], idx: 0, tok: 0, onAction: null, io: null, zoomed: false };
+
+// ---------------------------------------------------------------- PDF
+// El plugin nativo dibuja cada página como imagen (PdfRenderer de Android): sin internet ni librerías extra.
+const PDF_MAX_W = 900; // ancho máximo de una página en pantalla (px CSS)
+
+function pdfWidth(body) {
+  const avail = Math.max(200, body.clientWidth - 16);
+  return pv.zoomed ? Math.round(avail * 2.2) : Math.min(avail, PDF_MAX_W);
+}
+
+function stopPdf() {
+  if (pv.io) {
+    pv.io.disconnect();
+    pv.io = null;
+  }
+}
+
+function clearPdfCache() {
+  Promise.resolve(Files.pdfClear && Files.pdfClear()).catch(() => {});
+}
+
+async function showPdf(e, tok, body) {
+  body.classList.add('pdf');
+  body.innerHTML = '<div class="pv-loading">Abriendo PDF…</div>';
+  let info;
+  try {
+    info = await Files.pdfInfo({ path: e.path });
+  } catch (err) {
+    if (tok !== pv.tok) return;
+    body.classList.remove('pdf');
+    body.innerHTML = card(e, (err && err.message) || 'No se pudo abrir este PDF aquí.');
+    return;
+  }
+  if (tok !== pv.tok) return;
+  const sizes = info.sizes && info.sizes.length ? info.sizes : [[595, 842]];
+  $('#pvInfo').textContent = `${formatSize(e.size)} · ${sizes.length} ${sizes.length === 1 ? 'página' : 'páginas'} · ${formatDate(e.mtime)}${pv.list.length > 1 ? ` · ${pv.idx + 1} de ${pv.list.length}` : ''}`;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'pdf-pages';
+  wrap.style.setProperty('--pw', `${pdfWidth(body)}px`);
+  sizes.forEach(([w, h], i) => {
+    const d = document.createElement('div');
+    d.className = 'pdf-page';
+    d.dataset.p = String(i);
+    d.style.aspectRatio = `${w} / ${h}`;
+    d.innerHTML = `<span class="pdf-n">${i + 1}</span>`;
+    wrap.appendChild(d);
+  });
+  body.innerHTML = '';
+  body.appendChild(wrap);
+
+  // una página se pide solo cuando está cerca de verse; se piden de una en una
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const renderW = Math.min(2200, Math.round(Math.min(Math.max(200, body.clientWidth - 16), PDF_MAX_W) * dpr * 2));
+  const queue = [];
+  let busy = false;
+  const pump = async () => {
+    if (busy) return;
+    busy = true;
+    while (queue.length && tok === pv.tok) {
+      const el = queue.shift();
+      try {
+        const r = await Files.pdfPage({ path: e.path, page: Number(el.dataset.p), width: renderW });
+        if (tok !== pv.tok) break;
+        const img = new Image();
+        img.alt = `Página ${Number(el.dataset.p) + 1}`;
+        img.decoding = 'async';
+        img.onload = () => el.querySelector('.pdf-n')?.remove();
+        img.src = r.url || fileUrl(r.path);
+        el.appendChild(img);
+      } catch (err) {
+        el.classList.add('err');
+        const n = el.querySelector('.pdf-n');
+        if (n) n.textContent = 'No se pudo mostrar esta página';
+      }
+    }
+    busy = false;
+  };
+  stopPdf();
+  pv.io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      pv.io.unobserve(en.target);
+      queue.push(en.target);
+    }
+    // las páginas más cercanas al inicio de la pantalla primero
+    queue.sort((a, b) => Number(a.dataset.p) - Number(b.dataset.p));
+    pump();
+  }, { root: body, rootMargin: '100% 0px' });
+  wrap.querySelectorAll('.pdf-page').forEach((p) => pv.io.observe(p));
+}
+
+function togglePdfZoom(body, pageEl) {
+  const wrap = body.querySelector('.pdf-pages');
+  if (!wrap) return;
+  const before = pageEl.getBoundingClientRect();
+  const frac = (body.getBoundingClientRect().top - before.top + body.clientHeight / 2) / Math.max(1, before.height);
+  pv.zoomed = !pv.zoomed;
+  body.classList.toggle('zoom', pv.zoomed);
+  wrap.style.setProperty('--pw', `${pdfWidth(body)}px`);
+  // se mantiene a la vista la misma parte de la página y se centra en horizontal
+  const after = pageEl.getBoundingClientRect();
+  body.scrollTop += after.top + frac * after.height - (body.getBoundingClientRect().top + body.clientHeight / 2);
+  body.scrollLeft = pv.zoomed ? Math.max(0, (body.scrollWidth - body.clientWidth) / 2) : 0;
+}
+
 
 function card(e, note) {
   const k = kind(e);
@@ -27,7 +133,9 @@ function show() {
   const e = pv.list[pv.idx];
   if (!e) return closeViewer();
   const body = $('#pvBody');
-  body.classList.remove('zoom');
+  body.classList.remove('zoom', 'pdf');
+  pv.zoomed = false;
+  stopPdf();
   body.querySelectorAll('video,audio').forEach((m) => {
     m.pause();
     m.removeAttribute('src');
@@ -36,10 +144,10 @@ function show() {
   body.innerHTML = '';
   $('#pvName').textContent = e.name;
   $('#pvInfo').textContent = `${formatSize(e.size)} · ${KIND_LABEL[kind(e)]} · ${formatDate(e.mtime)}${pv.list.length > 1 ? ` · ${pv.idx + 1} de ${pv.list.length}` : ''}`;
-  $('#pvPrev').classList.toggle('hidden', pv.list.length < 2);
-  $('#pvNext').classList.toggle('hidden', pv.list.length < 2);
-
   const k = kind(e);
+  // en un PDF las flechas tapan el texto: se cambia de archivo desde la lista
+  $('#pvPrev').classList.toggle('hidden', pv.list.length < 2 || k === 'pdf');
+  $('#pvNext').classList.toggle('hidden', pv.list.length < 2 || k === 'pdf');
   const fail = () => {
     if (tok === pv.tok) body.innerHTML = card(e, 'No se pudo mostrar este archivo aquí.');
   };
@@ -67,6 +175,9 @@ function show() {
     el.src = url;
     body.appendChild(wrap);
     return;
+  } else if (k === 'pdf') {
+    showPdf(e, tok, body);
+    return;
   } else {
     body.innerHTML = card(e);
     return;
@@ -89,6 +200,8 @@ export function initViewer(onAction) {
     if (b && pv.list[pv.idx]) pv.onAction(b.dataset.act, pv.list[pv.idx]);
   });
   $('#pvBody').addEventListener('click', (ev) => {
+    const page = ev.target.closest('.pdf-page');
+    if (page) return togglePdfZoom($('#pvBody'), page);
     if (ev.target.closest('[data-open]') && pv.list[pv.idx]) pv.onAction('openWith', pv.list[pv.idx]);
   });
 }
@@ -127,6 +240,8 @@ export function closeViewer() {
   layers.remove(pv.layer);
   pv.layer = null;
   pv.tok++;
+  stopPdf();
+  clearPdfCache();
   const body = $('#pvBody');
   body.querySelectorAll('video,audio').forEach((m) => {
     m.pause();
@@ -134,6 +249,7 @@ export function closeViewer() {
     m.load();
   });
   body.innerHTML = '';
+  body.classList.remove('zoom', 'pdf');
   $('#viewer').classList.add('hidden');
 }
 

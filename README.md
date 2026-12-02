@@ -9,15 +9,19 @@ Administrador de archivos completo para Android (Capacitor 6). Todo es local: si
 - **Papelera por volumen** con "Deshacer", restaurar, vaciar y conservación configurable (7 / 30 / 90 días o siempre).
 - **Categorías** (imágenes, videos, audio, documentos, comprimidos, APK), **recientes**, **archivos grandes**, **búsqueda** sin distinguir acentos ni mayúsculas.
 - **Limpieza**: detector de duplicados (tamaño → huella SHA-1) y selección de copias sobrantes.
-- **Visor** de imágenes (zoom), video y audio con flechas, **editor de texto**, "Abrir con…", compartir y abrir/instalar APK.
+- **Visor** de imágenes (zoom), video y audio con flechas, **PDF dentro de la app** (páginas en vertical, toca una página para acercar), **editor de texto**, "Abrir con…" (para Word, Excel y demás), compartir y abrir/instalar APK.
 - Lista o cuadrícula, orden por nombre/fecha/tamaño/tipo, archivos ocultos, favoritos, selección múltiple con pulsación larga.
-- **Ajustes que funcionan**: tema (automático/claro/oscuro), tamaño de texto, filas compactas o cómodas, miniaturas, orden y dirección por defecto, carpetas primero, ocultos, pantalla de inicio, cuántos recientes ver, papelera (usar, días, vaciar) y restablecer.
+- **Ajustes que funcionan**: tema (automático/claro/oscuro), **color de la app** (8 colores o uno propio), tamaño de texto, filas compactas o cómodas, miniaturas, orden y dirección por defecto, carpetas primero, ocultos, pantalla de inicio, cuántos recientes ver, papelera (usar, días, vaciar) y restablecer.
 - Portada con **Recientes** arriba en tarjetas deslizables; carpetas con filas compactas.
 - **Migración**: si usabas la versión 1 (bóveda interna), sus archivos pasan a `Documents/Archivos` y lo que estaba en su papelera va a la nueva.
 
 ## Diseño
 
 Estilo "Fernway" azul: calmado, técnico y confiable. Paleta azul petróleo sobre fondos casi blancos, en modo claro y oscuro automáticos, esquinas de 2, 4 y 8 px, tres niveles de sombra suave, controles de 40px y todo en IBM Plex Sans (JetBrains Mono para cifras y el editor). Todos los valores son variables al inicio de `www/css/styles.css`.
+
+El **color de la app** se cambia en Ajustes → Apariencia. El color elegido se ajusta solo (más oscuro en tema claro, más claro en tema oscuro) para que botones y texto siempre se lean bien. El de fábrica es el azul petróleo `#006e93`.
+
+Los **PDF** los dibuja el plugin nativo con `PdfRenderer` de Android (sin internet ni librerías extra); las páginas se piden solo cuando están por verse y se borran de la caché al cerrar el visor. Los PDF con contraseña ofrecen "Abrir con otra app".
 
 Las tipografías viajan dentro de la app: `npm install` las copia a `www/fonts` (`npm run fonts` para repetirlo). Si faltan, se usan las del sistema.
 

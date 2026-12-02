@@ -225,3 +225,54 @@ export function extraCopies(group) {
   const sorted = group.slice().sort((a, b) => a.mtime - b.mtime || a.path.length - b.path.length);
   return sorted.slice(1).map((e) => e.path);
 }
+
+// ---------------------------------------------------------------- color de la app
+
+export const DEFAULT_ACCENT = '#006e93';
+/** Colores listos para elegir: [hex, nombre]. */
+export const ACCENTS = [
+  ['#006e93', 'Petróleo'], ['#2563eb', 'Azul'], ['#7c3aed', 'Violeta'], ['#c2185b', 'Rosa'],
+  ['#d33b2c', 'Rojo'], ['#e07a10', 'Naranja'], ['#2e7d32', 'Verde'], ['#475569', 'Gris'],
+];
+
+export const isHex = (s) => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
+
+export function hexToRgb(hex) {
+  const h = String(hex).replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+export function rgbToHex(rgb) {
+  return `#${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Luminancia relativa (WCAG) de un [r,g,b]. */
+export function luminance([r, g, b]) {
+  const f = (v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+/** Contraste WCAG entre dos colores [r,g,b] (de 1 a 21). */
+export function contrast(a, b) {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const SURFACE_LIGHT = [255, 255, 255];
+const SURFACE_DARK = [22, 33, 39];
+
+/**
+ * Ajusta el color elegido para que se lea bien: en claro se oscurece y en oscuro se aclara
+ * hasta llegar a contraste 4.5:1 con la superficie. Devuelve los valores que usa la interfaz.
+ */
+export function accentTokens(hex, dark) {
+  let c = hexToRgb(isHex(hex) ? hex : DEFAULT_ACCENT);
+  const surface = dark ? SURFACE_DARK : SURFACE_LIGHT;
+  const toward = dark ? [255, 255, 255] : [0, 0, 0];
+  for (let i = 0; i < 30 && contrast(c, surface) < 4.5; i++) c = c.map((v, k) => v + (toward[k] - v) * 0.08);
+  c = c.map(Math.round);
+  const onPrimary = contrast(c, [255, 255, 255]) >= contrast(c, [17, 17, 17]) ? '#ffffff' : '#111111';
+  return { primary: rgbToHex(c), rgb: c.join(', '), onPrimary };
+}

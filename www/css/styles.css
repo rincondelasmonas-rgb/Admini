@@ -458,6 +458,22 @@ body.gate .topbar { padding-bottom: var(--space-2); }
 }
 .seg-btn[aria-checked='true'] { background: var(--color-primary); color: var(--color-on-primary); }
 
+/* selector de color de la app */
+.swatches { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.swatch {
+  position: relative; width: 36px; height: 36px; padding: 0; border-radius: var(--radius-full); border: 2px solid transparent; background: var(--sw); cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); display: inline-flex; align-items: center; justify-content: center; flex: none;
+  transition: transform 0.14s var(--ease), border-color var(--duration-fast) var(--ease);
+}
+.swatch:active { transform: scale(0.92); }
+.swatch[aria-checked='true'], .swatch.custom.on { border-color: var(--color-text); outline: 2px solid var(--color-surface); outline-offset: -4px; }
+.swatch.custom { background: conic-gradient(#e53935, #fdd835, #43a047, #00acc1, #3949ab, #d81b60, #e53935); overflow: hidden; }
+.swatch.custom.on { background: var(--sw); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.swatch-ic { pointer-events: none; display: inline-flex; color: #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.55)); }
+.swatch-ic .ic { width: 18px; height: 18px; }
+.swatch.custom.on .swatch-ic { display: none; }
+
 /* ------------------------------------------------------------ botones y barras */
 .btn {
   min-height: var(--control-height); padding: 0 var(--control-padding); border-radius: var(--radius-md); border: var(--border-width) solid transparent; font-weight: 600; font-size: var(--text-base); cursor: pointer;
@@ -589,6 +605,15 @@ body.fab-on .snack, body.bar-on .snack { bottom: calc(var(--sab) + 84px); }
 .pv-body.zoom { align-items: flex-start; justify-content: flex-start; }
 .pv-body.zoom img.pv-img { max-width: none; max-height: none; width: 250%; cursor: zoom-out; }
 .pv-body video { width: 100%; max-height: 100%; background: var(--pv-bg); }
+/* visor de PDF: páginas una debajo de otra; tocar una página alterna el zoom */
+.pv-body.pdf { display: block; overflow: auto; -webkit-overflow-scrolling: touch; }
+.pdf-pages { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); width: max-content; min-width: 100%; padding: var(--space-2); }
+.pdf-page { width: var(--pw, 100%); background: #fff; border-radius: var(--radius-sm); box-shadow: var(--shadow-md); overflow: hidden; position: relative; cursor: zoom-in; flex: none; }
+.pv-body.zoom .pdf-page { cursor: zoom-out; }
+.pdf-page img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.pdf-page .pdf-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8a979e; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.pdf-page.err .pdf-n { color: var(--pv-danger); }
+.pv-loading { color: var(--pv-muted); text-align: center; padding: var(--space-8) var(--space-4); }
 .pv-audio { display: flex; flex-direction: column; align-items: center; gap: var(--space-6); padding: var(--space-6); width: 100%; }
 .pv-audio .pv-fileicon { width: 120px; height: 120px; }
 .pv-audio audio { width: 100%; max-width: 420px; }
