@@ -1290,6 +1290,7 @@ public class FilesPlugin extends Plugin {
             AtomicBoolean cancel = op(opId);
             boolean ok = false;
             boolean created = false;
+            java.util.List<File> made = new java.util.ArrayList<>(); // lo extraído hasta ahora (para limpiar si se cancela)
             try {
                 if (!zip.isFile()) throw new IOException("El archivo ya no existe.");
                 created = !dest.exists();
@@ -1322,6 +1323,7 @@ public class FilesPlugin extends Plugin {
                         File parent = out.getParentFile();
                         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("No se pudo crear " + parent.getName());
                         if (out.exists()) out = uniqueIn(parent, out.getName(), false);
+                        made.add(out);
                         try (InputStream in = zf.getInputStream(e); OutputStream os = new FileOutputStream(out)) {
                             byte[] buf = new byte[128 * 1024];
                             int n;
@@ -1342,9 +1344,17 @@ public class FilesPlugin extends Plugin {
                     o.put("path", dest.getAbsolutePath());
                     o.put("files", files);
                     c.resolve(o);
+                } catch (java.util.zip.ZipException ze) {
+                    String m = String.valueOf(ze.getMessage()).toLowerCase();
+                    if (m.contains("encrypt") || m.contains("password")) throw new IOException("Este ZIP tiene contraseña: ábrelo con otra app.");
+                    throw new IOException("El ZIP está dañado o no es un ZIP válido.");
                 }
             } finally {
-                if (!ok && created) deleteTree(dest); // cancelado o con error: no dejar una carpeta a medias
+                if (!ok) {
+                    // cancelado o con error: no dejar nada a medias (la carpeta nueva completa, o solo lo que se alcanzó a extraer)
+                    if (created) deleteTree(dest);
+                    else for (File f : made) f.delete();
+                }
                 finish(opId);
             }
         });

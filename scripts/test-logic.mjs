@@ -394,4 +394,17 @@ await t('documentos: RTF con acentos, negrita y símbolos', () => {
   assert.ok(rtfToHtml('{\\rtf1 a <b> & c\\par}').includes('a &lt;b&gt; &amp; c'), 'el texto se escapa');
 });
 
+await t('unzip directo en la misma carpeta: conserva ambos, no pisa nada', async () => {
+  const fs = createMock();
+  const dir = I('Documents/Trabajo');
+  const z = I('Documents/Trabajo.zip');
+  await fs.zip({ items: [dir], dest: z });
+  const before = [...fs._nodes.keys()].filter((k) => k.startsWith(`${I('Documents')}/`)).length;
+  const r = await fs.unzip({ path: z, dest: I('Documents') });
+  assert.equal(r.files, 2);
+  const after = [...fs._nodes.keys()].filter((k) => k.startsWith(`${I('Documents')}/`)).length;
+  assert.ok(after > before, 'se añadieron copias en vez de reemplazar');
+  assert.ok(fs._nodes.has(`${dir}/Informe.docx`), 'el original sigue ahí');
+});
+
 console.log(`\n${n} pruebas correctas`);

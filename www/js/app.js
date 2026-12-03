@@ -963,6 +963,7 @@ function openEntry(e, list) {
     return openViewer(group, Math.max(0, group.findIndex((x) => x.path === e.path)));
   }
   if (isEditable(e)) return guarded(() => editText(e));
+  if (isZip(e)) return guarded(() => askUnzip(e));
   return openExternal(e);
 }
 
@@ -1138,15 +1139,64 @@ async function doZip(entries) {
   toast(`Creado ${name} (${formatSize(res.size)})`);
 }
 
-async function doUnzip(e) {
-  const dir = parentPath(e.path);
-  const taken = await namesIn(dir);
-  const folder = uniqueName(e.name.replace(/\.zip$/i, '') || 'Extraído', taken, true);
-  const dest = joinPath(dir, folder);
-  const res = await runOp('Extrayendo', (opId) => Files.unzip({ path: e.path, dest, opId }), { bytes: true });
+/**
+ * Extrae uno o varios ZIP sin salir de la app.
+ * modo 'folder' (por defecto): cada ZIP en una carpeta con su nombre; 'here': directo en la carpeta donde está el ZIP
+ * (si ya hay un archivo con el mismo nombre se conservan ambos, nunca se pisa nada).
+ */
+async function doUnzip(zips, mode = 'folder') {
+  const list = (Array.isArray(zips) ? zips : [zips]).filter(isZip);
+  if (!list.length) return;
+  let files = 0;
+  let last = null;
+  let done = 0;
+  const failed = [];
+  for (const e of list) {
+    const dir = parentPath(e.path);
+    let dest = dir;
+    let folder = '';
+    if (mode === 'folder') {
+      const taken = await namesIn(dir); // se vuelve a leer: el ZIP anterior pudo crear una carpeta
+      folder = uniqueName(e.name.replace(/\.zip$/i, '') || 'Extraído', taken, true);
+      dest = joinPath(dir, folder);
+    }
+    try {
+      const res = await runOp(list.length > 1 ? `Extrayendo ${done + 1} de ${list.length}` : 'Extrayendo', (opId) => Files.unzip({ path: e.path, dest, opId }), { bytes: true });
+      files += res.files;
+      last = { dest, folder };
+      done++;
+    } catch (err) {
+      if (isCancel(err)) throw err; // cancelado: se detiene todo (lo avisa guarded)
+      failed.push({ name: e.name, msg: (err && err.message) || 'No se pudo extraer.' });
+    }
+  }
   exitSelection();
   await reloadCurrent();
-  snack(`Extraído en “${trunc(folder)}” (${countText(res.files, 'archivo', 'archivos')})`, { action: 'Abrir', onAction: () => openFolder(dest) });
+  if (failed.length) {
+    await infoDialog({
+      title: failed.length === 1 ? 'No se pudo extraer' : `No se pudieron extraer ${failed.length} ZIP`,
+      message: failed.map((f) => `${f.name}: ${f.msg}`).join('\n'),
+    });
+  }
+  if (!done) return;
+  const where = mode === 'here' || done > 1 ? 'aquí' : `en “${trunc(last.folder)}”`;
+  snack(`Extraído ${where} (${countText(files, 'archivo', 'archivos')})`, mode === 'folder' && done === 1 ? { action: 'Abrir', onAction: () => openFolder(last.dest) } : {});
+}
+
+/** Al tocar un ZIP: se pregunta cómo extraerlo, sin salir de la app. */
+async function askUnzip(e) {
+  const choice = await choiceDialog({
+    title: e.name,
+    message: `ZIP · ${formatSize(e.size)}`,
+    choices: [
+      { id: 'folder', label: 'Extraer aquí (en una carpeta nueva)', primary: true },
+      { id: 'here', label: 'Extraer en esta misma carpeta' },
+      { id: 'external', label: 'Abrir con otra app' },
+    ],
+  });
+  if (choice === 'folder' || choice === 'here') return doUnzip(e, choice);
+  if (choice === 'external') return openExternal(e, true);
+  return undefined;
 }
 
 async function doShare(entries) {
@@ -1233,7 +1283,8 @@ function menuItemsFor(entries, { full }) {
   }
   if (one) items.push({ id: 'rename', label: 'Renombrar', icon: 'edit' });
   items.push({ id: 'zip', label: 'Comprimir en ZIP', icon: 'zip' });
-  if (one && isZip(one)) items.push({ id: 'unzip', label: 'Extraer aquí', icon: 'unzip' });
+  const zipsSel = entries.filter(isZip);
+  if (zipsSel.length && zipsSel.length === entries.length) items.push({ id: 'unzip', label: zipsSel.length > 1 ? `Extraer ${zipsSel.length} ZIP aquí` : 'Extraer aquí', icon: 'unzip' });
   if (one && one.dir) items.push({ id: 'fav', label: S.favs.includes(one.path) ? 'Quitar de favoritos' : 'Añadir a favoritos', icon: 'star' });
   if (one && rname() !== 'folder') items.push({ id: 'location', label: 'Abrir ubicación', icon: 'folder' });
   items.push({ id: 'details', label: 'Detalles', icon: 'info' }, { divider: true });
@@ -1254,7 +1305,7 @@ function runAction(id, entries) {
       case 'cut': return setClip('cut', entries);
       case 'rename': return doRename(one);
       case 'zip': return doZip(entries);
-      case 'unzip': return doUnzip(one);
+      case 'unzip': return doUnzip(entries);
       case 'fav': return toggleFav(one.path);
       case 'location': return openFolder(parentPath(one.path));
       case 'details': return doDetails(entries);

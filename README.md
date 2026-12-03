@@ -67,3 +67,7 @@ npm run serve     # interfaz en el navegador con datos de ejemplo (?noaccess=1 p
 ### Lector de documentos
 
 `www/js/docview.js` convierte el archivo a HTML sencillo dentro del teléfono usando JSZip (se copia a `www/vendor` con `npm install`, o a mano con `npm run vendor`). El contenido se muestra en un `iframe` con `sandbox=""`: un documento nunca puede ejecutar scripts. Límites: 40 MB, 3000 filas y 120 columnas por hoja, 12 MB de texto en un EPUB. Los formatos antiguos (.doc, .xls, .ppt) y los protegidos con contraseña ofrecen "Abrir con…".
+
+### ZIP
+
+Al tocar un `.zip` la app pregunta cómo extraerlo: en una carpeta nueva con su nombre, directo en la misma carpeta (si ya existe un archivo igual se conservan ambos) o con otra app. En el menú de selección se pueden extraer varios ZIP a la vez. Si se cancela o falla, no queda nada a medias. Los ZIP con contraseña avisan y ofrecen "Abrir con otra app". RAR y 7z necesitan librerías externas y siguen abriéndose con otra app.
