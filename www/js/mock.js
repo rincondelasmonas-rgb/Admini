@@ -195,6 +195,9 @@ export function createMock({ granted = true, seed = true } = {}) {
       if (n.text == null) return { size: n.size, mtime: n.mtime, binary: true };
       return { size: n.size, mtime: n.mtime, text: n.text };
     },
+    async viewHtml() {
+      fail('La vista de páginas solo funciona en el celular.');
+    },
     // PDF simulado: 3 páginas con su número (en el celular las dibuja el plugin nativo)
     async pdfInfo({ path }) {
       const n = nodes.get(path);

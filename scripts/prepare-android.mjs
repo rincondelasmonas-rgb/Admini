@@ -73,6 +73,11 @@ if (!read(manifest).includes('windowSoftInputMode')) {
   patch(manifest, /<activity\b/, '<activity android:windowSoftInputMode="adjustResize"', 'windowSoftInputMode=adjustResize');
 }
 
+// Pantalla aparte para ver páginas .html
+if (!read(manifest).includes('.HtmlActivity')) {
+  patch(manifest, /<\/application>/, '    <activity android:name=".HtmlActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />\n    </application>', 'HtmlActivity');
+}
+
 // 4b) Permisos de archivos, almacenamiento heredado (Android 10) e instalación de APK
 const wantedPerms = [
   'android.permission.MANAGE_EXTERNAL_STORAGE',

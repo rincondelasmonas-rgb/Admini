@@ -619,6 +619,22 @@ public class FilesPlugin extends Plugin {
         });
     }
 
+    // ------------------------------------------------------------------ visor de páginas HTML
+
+    @PluginMethod
+    public void viewHtml(PluginCall call) {
+        String path = call.getData().optString("path", "");
+        File f = new File(path);
+        if (!f.isFile()) {
+            call.reject("El archivo ya no existe.");
+            return;
+        }
+        Intent i = new Intent(getContext(), HtmlActivity.class);
+        i.putExtra("path", f.getAbsolutePath());
+        getActivity().startActivity(i);
+        call.resolve();
+    }
+
     // ------------------------------------------------------------------ visor de PDF (PdfRenderer de Android)
 
     private final Object pdfLock = new Object();
