@@ -789,3 +789,6 @@ body.adv .fab { border-radius: 16px; box-shadow: 0 10px 28px -8px var(--adv-glow
 body.adv .seg-btn[aria-checked='true'], body.adv [aria-checked='true'] > .switch { box-shadow: 0 0 14px -4px var(--adv-glow); }
 body.adv .item { border-bottom-color: color-mix(in srgb, var(--color-primary) 14%, var(--color-border)); }
 @media (prefers-reduced-motion: reduce) { .mini { animation: none; } }
+
+/* archivo recién llegado */
+.tag-new { display: inline-block; padding: 0 6px; border-radius: 8px; background: var(--color-primary); color: var(--color-surface); font-size: 0.68rem; font-weight: 700; line-height: 1.6; }

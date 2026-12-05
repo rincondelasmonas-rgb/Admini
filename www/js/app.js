@@ -1,7 +1,7 @@
 // Archivos — administrador de archivos para Android (Capacitor). Todo es local: sin servidor ni cuentas.
 import {
   esc, norm, plural, baseName, parentPath, joinPath, volumeOf, breadcrumbs, displayPath, uniqueName, validateName, formatSize, formatDate,
-  formatDateTime, percent, trashLabel, kind, KIND_LABEL, isZip, isHtml, isEditable, extOf, sortEntries, extraCopies, DAY_MS,
+  formatDateTime, percent, trashLabel, kind, KIND_LABEL, isZip, isHtml, isNew, isDownloads, isEditable, extOf, sortEntries, extraCopies, DAY_MS,
   DEFAULT_ACCENT, ACCENTS, isHex, accentTokens,
 } from './util.js';
 import * as db from './db.js';
@@ -35,7 +35,7 @@ const GRID_ROUTES = new Set(['folder', 'cat', 'recent', 'large', 'search']);
 
 // ---------------------------------------------------------------- ajustes y favoritos
 const DEFAULTS = {
-  showHidden: false, foldersFirst: true, view: 'list', sortKey: 'name', sortDir: 'asc', useTrash: true, trashDays: 30,
+  showHidden: false, foldersFirst: true, downloadsNewest: true, view: 'list', sortKey: 'name', sortDir: 'asc', useTrash: true, trashDays: 30,
   theme: 'auto', textSize: 100, density: 'compact', thumbs: true, startIn: 'home', recentCount: 8, advanced: false, accent: DEFAULT_ACCENT,
 };
 const OPTIONS = {
@@ -85,7 +85,7 @@ function loadSettings() {
     const out = { ...DEFAULTS, ...raw };
     for (const k of Object.keys(OPTIONS)) if (!OPTIONS[k].includes(out[k])) out[k] = DEFAULTS[k];
     out.accent = isHex(out.accent) ? out.accent.toLowerCase() : DEFAULT_ACCENT;
-    for (const k of ['showHidden', 'foldersFirst', 'useTrash', 'thumbs', 'advanced']) if (typeof out[k] !== 'boolean') out[k] = DEFAULTS[k];
+    for (const k of ['showHidden', 'foldersFirst', 'downloadsNewest', 'useTrash', 'thumbs', 'advanced']) if (typeof out[k] !== 'boolean') out[k] = DEFAULTS[k];
     return out;
   } catch (e) {
     return { ...DEFAULTS };
@@ -355,7 +355,8 @@ function exitApp() {
 function computeView() {
   const n = rname();
   let list = S.entries;
-  if (n === 'folder' || n === 'search') list = sortEntries(list, { key: S.settings.sortKey, dir: S.settings.sortDir }, S.settings.foldersFirst);
+  if (n === 'folder' && S.settings.downloadsNewest && isDownloads(S.route.path)) list = sortEntries(list, { key: 'date', dir: 'desc' }, false);
+  else if (n === 'folder' || n === 'search') list = sortEntries(list, { key: S.settings.sortKey, dir: S.settings.sortDir }, S.settings.foldersFirst);
   if (n === 'dups') list = S.groups.flatMap((g) => g.items);
   S.view = list;
   S.byPath = new Map(list.map((e) => [e.path, e]));
@@ -490,7 +491,7 @@ function itemHtml(e) {
   const sel = S.selected.has(e.path);
   return `<li class="item${sel ? ' selected' : ''}" data-path="${esc(e.path)}" role="listitem">
     ${thumbHtml(e)}
-    <div class="meta"><div class="name">${esc(e.name)}</div><div class="sub">${esc(subText(e))}</div>${pathLine(e)}</div>
+    <div class="meta"><div class="name">${esc(e.name)}</div><div class="sub">${isNew(e) ? '<span class="tag-new">Nuevo</span> ' : ''}${esc(subText(e))}</div>${pathLine(e)}</div>
     <span class="trail"><span class="check"><i>${icon('check')}</i></span><button type="button" class="icon-btn more-btn" data-more aria-label="Más opciones de ${esc(e.name)}">${icon('more')}</button></span></li>`;
 }
 
@@ -823,6 +824,7 @@ function settingsHtml() {
       <div class="set-row static"><span class="set-meta"><b>Ordenar por</b><small>En carpetas y en la búsqueda</small></span>${seg('sortKey', s.sortKey, [['name', 'Nombre'], ['date', 'Fecha'], ['size', 'Tamaño'], ['type', 'Tipo']])}</div>
       <div class="set-row static"><span class="set-meta"><b>Dirección</b></span>${seg('sortDir', s.sortDir, [['asc', 'Ascendente'], ['desc', 'Descendente']])}</div>
       ${sw('foldersFirst', s.foldersFirst, 'Carpetas primero', 'Antes que los archivos al ordenar')}
+      ${sw('downloadsNewest', s.downloadsNewest, 'Descargas: lo nuevo arriba', 'En la carpeta Download, ordenar por fecha')}
       ${sw('showHidden', s.showHidden, 'Mostrar archivos ocultos', 'Los que empiezan con punto')}
     </section>
     <h2 class="section-title">Inicio</h2>
@@ -1398,6 +1400,8 @@ async function openSortMenu() {
   });
   if (!choice) return;
   const [t, v] = choice.split(':');
+  // si elige un orden estando en Descargas, se respeta su elección
+  if (rname() === 'folder' && isDownloads(S.route.path)) S.settings.downloadsNewest = false;
   setSetting(t === 'k' ? 'sortKey' : 'sortDir', v);
 }
 

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   baseName, parentPath, joinPath, isUnder, breadcrumbs, displayPath, splitName, extOf, uniqueName, validateName, formatSize, percent,
-  trashLabel, daysLeft, norm, kind, guessMime, sortEntries, extraCopies, isZip, isEditable, MAX_NAME, DAY_MS,
+  trashLabel, daysLeft, norm, kind, guessMime, sortEntries, extraCopies, isZip, isEditable, isNew, isDownloads, MAX_NAME, DAY_MS,
   DEFAULT_ACCENT, ACCENTS, isHex, hexToRgb, rgbToHex, contrast, accentTokens,
 } from '../www/js/util.js';
 import { createMock, INTERNAL, SDCARD } from '../www/js/mock.js';
@@ -33,6 +33,14 @@ await t('migas y ruta legible', () => {
   assert.deepEqual(b.map((x) => x.label), ['Almacenamiento interno', 'DCIM', 'Camera']);
   assert.equal(b[2].path, `${INTERNAL}/DCIM/Camera`);
   assert.equal(displayPath(`${SDCARD}/Fotos`, volumes), 'Tarjeta SD/Fotos');
+});
+
+await t('descargas y archivos nuevos', () => {
+  const now = Date.now();
+  assert.ok(isNew({ mtime: now - 1000 }, now));
+  assert.ok(!isNew({ mtime: now - 2 * DAY_MS }, now));
+  assert.ok(!isNew({ dir: true, mtime: now }, now));
+  assert.ok(isDownloads(I('Download')) && !isDownloads(I('Download/fotos')));
 });
 
 await t('splitName / extOf', () => {

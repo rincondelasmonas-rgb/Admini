@@ -221,6 +221,11 @@ export function sortEntries(list, { key = 'name', dir = 'asc' } = {}, foldersFir
   return list.slice().sort(cmp);
 }
 
+/** Archivo modificado o llegado en las últimas 24 horas (se marca como "Nuevo"). */
+export const isNew = (e, now = Date.now()) => !e.dir && !e.trash && e.mtime > now - DAY_MS && e.mtime <= now + 5 * 60 * 1000;
+/** ¿Es la carpeta de descargas (o está llamada así)? */
+export const isDownloads = (path) => /\/downloads?$/i.test(path || '');
+
 /** Rutas de copias sobrantes de un grupo de duplicados: se conserva la más antigua. */
 export function extraCopies(group) {
   const sorted = group.slice().sort((a, b) => a.mtime - b.mtime || a.path.length - b.path.length);
