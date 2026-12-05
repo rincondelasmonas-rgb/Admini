@@ -109,12 +109,12 @@ async function showPdf(e, tok, body) {
 
 // ---------------------------------------------------------------- documentos (solo lectura)
 // El contenido se convierte a HTML y se muestra en un marco con sandbox="" (sin scripts ni acceso a la app).
-function docFrame(html) {
+function docFrame(html, deck) {
   const f = document.createElement('iframe');
   f.className = 'doc-frame';
   f.setAttribute('sandbox', '');
   f.setAttribute('title', 'Documento');
-  f.srcdoc = frameDoc(html);
+  f.srcdoc = frameDoc(html, false, deck);
   return f;
 }
 
@@ -140,7 +140,7 @@ async function showDoc(e, tok, body) {
   const sections = doc.sections;
   const show = (i) => {
     body.querySelector('.doc-frame')?.remove();
-    body.appendChild(docFrame(sections[i].html));
+    body.appendChild(docFrame(sections[i].html, doc.kind === 'slides' ? 'deck' : ''));
     body.querySelectorAll('.doc-tab').forEach((t, k) => t.setAttribute('aria-selected', String(k === i)));
   };
   if (doc.kind === 'sheets' && sections.length > 1) {
@@ -157,6 +157,23 @@ async function showDoc(e, tok, body) {
       tabs.appendChild(b);
     });
     body.appendChild(tabs);
+  }
+  if (doc.kind === 'slides') {
+    // ampliar: el marco no ejecuta scripts, así que se vuelve a dibujar con las diapositivas más anchas
+    const z = document.createElement('button');
+    z.type = 'button';
+    z.className = 'doc-tab doc-zoom';
+    z.textContent = 'Ampliar';
+    z.addEventListener('click', () => {
+      const big = z.textContent === 'Ampliar';
+      z.textContent = big ? 'Ajustar' : 'Ampliar';
+      body.querySelector('.doc-frame')?.remove();
+      body.appendChild(docFrame(sections[0].html, big ? 'deck big' : 'deck'));
+    });
+    const bar = document.createElement('div');
+    bar.className = 'doc-tabs';
+    bar.appendChild(z);
+    body.appendChild(bar);
   }
   show(0);
   const extra = doc.kind === 'sheets' ? `${sections.length} ${sections.length === 1 ? 'hoja' : 'hojas'}` : '';

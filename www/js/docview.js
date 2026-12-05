@@ -3,6 +3,7 @@
 // que el visor muestra dentro de un marco aislado (sin scripts), así un documento nunca puede ejecutar nada.
 // Las funciones "puras" (sin DOM) se prueban con `npm test`; el resto se prueba abriendo documentos reales.
 import { esc, extOf } from './util.js';
+import { renderPptx } from './pptx.js';
 
 export const VIEWABLE = new Set(['docx', 'xlsx', 'xlsm', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'epub']);
 export const canView = (name) => VIEWABLE.has(extOf(name));
@@ -543,92 +544,14 @@ async function docxToHtml(zip) {
   return docxBlocks(body, ctx);
 }
 
-// ---------------------------------------------------------------- PPTX
+// ---------------------------------------------------------------- PPTX (el dibujo está en pptx.js)
 
-async function pptxToHtml(zip) {
-  const pres = await zipXml(zip, 'ppt/presentation.xml');
-  if (!pres) throw new Error('No es una presentación válida.');
-  const rels = await readRels(zip, 'ppt/_rels/presentation.xml.rels');
-  const ids = all(pres, 'sldId').map(RID);
-  const slidePaths = ids.map((rid) => (rels.get(rid) ? resolvePath('ppt/', rels.get(rid).target) : null)).filter(Boolean);
-  if (!slidePaths.length) throw new Error('La presentación no tiene diapositivas.');
-
-  let html = '';
-  let n = 0;
-  for (const sp of slidePaths) {
-    n++;
-    const sx = await zipXml(zip, sp);
-    if (!sx) continue;
-    const dir = sp.slice(0, sp.lastIndexOf('/') + 1);
-    const srels = await readRels(zip, `${dir}_rels/${sp.slice(sp.lastIndexOf('/') + 1)}.rels`);
-    const tree = all(sx, 'spTree')[0];
-    let body = '';
-    const lists = new ListBuilder();
-
-    const para = async (p, ph) => {
-      let inner = '';
-      for (const c of p.children) {
-        if (c.localName === 'r' || c.localName === 'fld') {
-          const rp = kid(c, 'rPr');
-          let t = esc(kids(c, 't').map((x) => x.textContent).join(''));
-          if (A(rp, 'b') === '1') t = `<strong>${t}</strong>`;
-          if (A(rp, 'i') === '1') t = `<em>${t}</em>`;
-          if (A(rp, 'u') && A(rp, 'u') !== 'none') t = `<u>${t}</u>`;
-          inner += t;
-        } else if (c.localName === 'br') inner += '<br>';
-      }
-      const pPr = kid(p, 'pPr');
-      const bullet = pPr && (kid(pPr, 'buChar') || kid(pPr, 'buAutoNum'));
-      const none = pPr && kid(pPr, 'buNone');
-      const asList = !!bullet || (ph === 'body' && !none);
-      if (!inner.trim()) return '';
-      if (asList) {
-        lists.item(Number(A(pPr, 'lvl') || 0), !!(pPr && kid(pPr, 'buAutoNum')), inner);
-        return '';
-      }
-      const flushed = lists.flush();
-      return `${flushed}<p>${inner}</p>`;
-    };
-
-    const walk = async (parent) => {
-      for (const c of parent.children) {
-        const name = c.localName;
-        if (name === 'sp') {
-          const ph = all(c, 'ph')[0];
-          const type = ph ? (A(ph, 'type') || 'body') : '';
-          const tx = kid(c, 'txBody');
-          if (!tx) continue;
-          const isTitle = type === 'title' || type === 'ctrTitle';
-          if (isTitle) {
-            const t = kids(tx, 'p').map((p) => kids(p, 'r', 'fld').map((r) => kids(r, 't').map((x) => x.textContent).join('')).join('')).filter(Boolean).join(' ');
-            if (t) body += `${lists.flush()}<h2>${esc(t)}</h2>`;
-          } else if (type !== 'sldNum' && type !== 'ftr' && type !== 'dt') {
-            for (const p of kids(tx, 'p')) body += await para(p, type);
-            body += lists.flush();
-          }
-        } else if (name === 'pic') {
-          const blip = all(c, 'blip')[0];
-          const r = blip && srels.get(A(blip, 'embed'));
-          if (r && !r.external) body += `${lists.flush()}${img(await zipDataUrl(zip, resolvePath(dir, r.target)), A(all(c, 'cNvPr')[0], 'descr') || '')}`;
-        } else if (name === 'graphicFrame') {
-          const tbl = all(c, 'tbl')[0];
-          if (tbl) {
-            const rows = kids(tbl, 'tr').map((tr) => `<tr>${kids(tr, 'tc').map((tc) => `<td>${all(tc, 'p').map((p) => esc(all(p, 't').map((x) => x.textContent).join(''))).filter(Boolean).join('<br>')}</td>`).join('')}</tr>`).join('');
-            body += `${lists.flush()}<div class="sheet"><table class="doc">${rows}</table></div>`;
-          } else {
-            body += `${lists.flush()}<p class="muted">[Gráfico u objeto: ábrelo con otra app para verlo]</p>`;
-          }
-        } else if (name === 'grpSp') {
-          await walk(c);
-        }
-      }
-    };
-    if (tree) await walk(tree);
-    body += lists.flush();
-    html += `<section class="slide"><div class="slide-n">Diapositiva ${n}</div>${body || '<p class="muted">Sin texto ni imágenes.</p>'}</section>`;
-  }
-  return html;
-}
+const pptxToHtml = (zip) => renderPptx({
+  xml: (p) => zipXml(zip, p),
+  rels: (p) => readRels(zip, p),
+  image: (p) => zipDataUrl(zip, p),
+  resolve: resolvePath,
+});
 
 // ---------------------------------------------------------------- XLSX
 
@@ -1023,13 +946,25 @@ table.grid thead th.rn{left:0;z-index:2}
 .slide-n{font-size:.75rem;color:#6a7a84;text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px}
 .slide h2{margin-top:.2em}
 .chapter{margin:0 0 1.6em}
+.deck{background:#2a3238;padding:8px 8px 40px;overflow-wrap:normal}
+.deck .slide-n{color:#c3ced4;margin:10px 2px 4px}
+.stage{position:relative;width:100%;container-type:inline-size;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.canvas{position:absolute;inset:0;overflow:hidden;-webkit-text-size-adjust:none;text-size-adjust:none}
+.canvas .el,.canvas .bg,.canvas .tx,.canvas .geo,.canvas .na{position:absolute}
+.canvas .bg,.canvas .tx,.canvas .geo,.canvas .na{inset:0;width:100%;height:100%}
+.canvas .tx{display:flex;flex-direction:column;overflow-wrap:break-word;white-space:pre-wrap}
+.canvas p{margin:0}
+.canvas img{margin:0;max-width:none;display:block}
+.canvas table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:inherit}
+.canvas .na{display:flex;align-items:center;justify-content:center;text-align:center;border:1px dashed #9aa;color:#667;background:#f4f6f7;font:2cqw system-ui}
+.deck.big .stage,.deck.big .slide-n{width:230%}
 h1.book{text-align:center;margin:.4em 0 1em}
 blockquote{margin:.8em 0;padding-left:12px;border-left:3px solid #cdd7dc;color:#44545d}
 pre{white-space:pre-wrap;background:#f3f7f9;padding:10px;border-radius:4px;font-size:.85rem}
 `;
 
-export function frameDoc(inner, bare = false) {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${FRAME_CSS}${bare ? 'body{padding:0}' : ''}</style></head><body><div class="${bare ? '' : 'wrap'}">${inner}</div></body></html>`;
+export function frameDoc(inner, bare = false, deck = '') {
+  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${FRAME_CSS}${bare ? 'body{padding:0}' : ''}</style></head><body${deck ? ` class="${deck}"` : ''}><div class="${bare || deck ? '' : 'wrap'}">${inner}</div></body></html>`;
 }
 
 /** Convierte el archivo en { kind: 'flow' | 'sheets', sections: [{ name, html }] } (html es solo el contenido). */
@@ -1042,7 +977,7 @@ export async function renderDocument(name, buf) {
   }
   const zip = await loadZip(buf);
   if (ext === 'docx') return { kind: 'flow', sections: [{ name: '', html: await docxToHtml(zip) }] };
-  if (ext === 'pptx') return { kind: 'flow', sections: [{ name: '', html: await pptxToHtml(zip) }] };
+  if (ext === 'pptx') return { kind: 'slides', sections: [{ name: '', html: await pptxToHtml(zip) }] };
   if (ext === 'xlsx' || ext === 'xlsm') return { kind: 'sheets', sections: await xlsxToSheets(zip) };
   if (ext === 'epub') return { kind: 'flow', sections: [{ name: '', html: await epubToHtml(zip) }] };
   if (ext === 'odt' || ext === 'ods' || ext === 'odp') return odfToDoc(zip, ext);

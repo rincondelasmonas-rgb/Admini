@@ -1,7 +1,7 @@
 // Archivos — administrador de archivos para Android (Capacitor). Todo es local: sin servidor ni cuentas.
 import {
   esc, norm, plural, baseName, parentPath, joinPath, volumeOf, breadcrumbs, displayPath, uniqueName, validateName, formatSize, formatDate,
-  formatDateTime, percent, trashLabel, kind, KIND_LABEL, isZip, isEditable, extOf, sortEntries, extraCopies, DAY_MS,
+  formatDateTime, percent, trashLabel, kind, KIND_LABEL, isZip, isHtml, isEditable, extOf, sortEntries, extraCopies, DAY_MS,
   DEFAULT_ACCENT, ACCENTS, isHex, accentTokens,
 } from './util.js';
 import * as db from './db.js';
@@ -954,6 +954,16 @@ async function editText(e) {
   });
 }
 
+// el .html se abre como página real en una pantalla aparte, sin acceso a las funciones de la app
+async function viewHtml(e) {
+  try {
+    await Files.viewHtml({ path: e.path });
+  } catch (err) {
+    toast((err && err.message) || 'No se pudo mostrar la página: se abre con otra app.');
+    await openExternal(e, true);
+  }
+}
+
 function openEntry(e, list) {
   if (!e) return undefined;
   const k = kind(e);
@@ -962,6 +972,7 @@ function openEntry(e, list) {
     const group = (list || [e]).filter((x) => kind(x) === k && (k !== 'doc' || canView(x.name)));
     return openViewer(group, Math.max(0, group.findIndex((x) => x.path === e.path)));
   }
+  if (isHtml(e)) return guarded(() => viewHtml(e));
   if (isEditable(e)) return guarded(() => editText(e));
   if (isZip(e)) return guarded(() => askUnzip(e));
   return openExternal(e);
@@ -1281,6 +1292,7 @@ function menuItemsFor(entries, { full }) {
   } else if (one && !one.dir) {
     items.push({ id: 'openWith', label: 'Abrir con…', icon: 'open' });
   }
+  if (one && isHtml(one)) items.push({ id: 'editCode', label: 'Editar código', icon: 'edit' });
   if (one) items.push({ id: 'rename', label: 'Renombrar', icon: 'edit' });
   items.push({ id: 'zip', label: 'Comprimir en ZIP', icon: 'zip' });
   const zipsSel = entries.filter(isZip);
@@ -1300,6 +1312,7 @@ function runAction(id, entries) {
     switch (id) {
       case 'open': return openEntry(one, S.view);
       case 'openWith': return openExternal(one, true);
+      case 'editCode': return editText(one);
       case 'share': return doShare(entries);
       case 'copy': return setClip('copy', entries);
       case 'cut': return setClip('cut', entries);

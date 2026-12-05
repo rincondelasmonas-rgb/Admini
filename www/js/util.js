@@ -199,6 +199,7 @@ export const KIND_LABEL = {
   archive: 'Archivo comprimido', apk: 'App Android (APK)', file: 'Archivo',
 };
 
+export const isHtml = (e) => !e.dir && ['html', 'htm'].includes(extOf(e.name));
 export const isZip = (e) => !e.dir && extOf(e.name) === 'zip';
 export const isEditable = (e) => !e.dir && kind(e) === 'text';
 
